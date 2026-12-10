@@ -122,4 +122,88 @@ describe("collectTurnToolMedia", () => {
       "acp.png",
     ]);
   });
+
+  // Tool outputs as recorded from a real "generate an image" turn: the same
+  // file comes back from generate_image and again from send_file_to_user, with
+  // different URLs.
+  const generated = "image-20261210T022103Z-f2b75cb71f91.jpg";
+  const generateImage = (id: string, name = generated) =>
+    makeToolMessage({
+      id,
+      name: "generate_image",
+      arguments: "{}",
+      output: JSON.stringify({
+        schema_version: 1,
+        type: "image_gen_tool_result",
+        tool: "generate_image",
+        status: "completed",
+        is_error: false,
+        message: "Generated 1 image artifact(s).",
+        images: [
+          {
+            localPath: `/Users/alice/.octop/agents/A1/generated/images/${name}`,
+            path: `generated/images/${name}`,
+            mediaType: "image/jpeg",
+            sizeBytes: 736073,
+          },
+        ],
+      }),
+    });
+  const sendFile = (id: string, name = generated) => {
+    const preview = `/api/agents/A1/media/preview?source=file%3A%2F%2F%2FUsers%2Falice%2F.octop%2Fagents%2FA1%2Fgenerated%2Fimages%2F${name}&mime_type=image%2Fjpeg`;
+    return makeToolMessage({
+      id,
+      name: "send_file_to_user",
+      arguments: "{}",
+      output: JSON.stringify({
+        type: "image",
+        source: { type: "url", url: preview, media_type: "image/jpeg" },
+        filename: name,
+        preview_url: preview,
+      }),
+    });
+  };
+
+  it("shows a generated image once when it is also sent to the user", () => {
+    const media = collectTurnToolMedia(
+      makeSplit([generateImage("t-gen"), sendFile("t-send")]),
+      "A1",
+    );
+    expect(media.images).toHaveLength(1);
+  });
+
+  it("keeps different files that share a name", () => {
+    const outbound = makeToolMessage({
+      id: "t-send-outbound",
+      name: "send_file_to_user",
+      arguments: "{}",
+      output: JSON.stringify({
+        type: "image",
+        source: {
+          type: "url",
+          url: `file:///Users/alice/.octop/agents/A1/outbound/${generated}`,
+          media_type: "image/jpeg",
+        },
+        filename: generated,
+      }),
+    });
+    const media = collectTurnToolMedia(
+      makeSplit([generateImage("t-gen"), outbound]),
+      "A1",
+    );
+    expect(media.images).toHaveLength(2);
+  });
+
+  it("keeps different images in the same turn", () => {
+    const media = collectTurnToolMedia(
+      makeSplit([
+        generateImage("t-gen-1"),
+        sendFile("t-send-1"),
+        generateImage("t-gen-2", "image-other.jpg"),
+        sendFile("t-send-2", "image-other.jpg"),
+      ]),
+      "A1",
+    );
+    expect(media.images).toHaveLength(2);
+  });
 });
