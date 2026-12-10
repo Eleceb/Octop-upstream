@@ -172,6 +172,21 @@ describe("collectTurnToolMedia", () => {
     expect(media.images).toHaveLength(1);
   });
 
+  it("shows an image once when it also arrives as a streamed attachment", () => {
+    // While a reply streams, the same file can arrive both in the tool output
+    // and as an "attachment" event added to that same tool message.
+    const streaming = generateImage("t-gen");
+    streaming.attachments = [
+      {
+        url: `/api/agents/A1/media/preview?source=file%3A%2F%2F%2FUsers%2Falice%2F.octop%2Fagents%2FA1%2Fgenerated%2Fimages%2F${generated}&mime_type=image%2Fjpeg`,
+        kind: "image",
+        filename: generated,
+      },
+    ];
+    const media = collectTurnToolMedia(makeSplit([streaming]), "A1");
+    expect(media.images).toHaveLength(1);
+  });
+
   it("keeps different files that share a name", () => {
     const outbound = makeToolMessage({
       id: "t-send-outbound",
